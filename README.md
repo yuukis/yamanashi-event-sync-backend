@@ -102,3 +102,7 @@ For local development, put it in a `.dev.vars` file (already gitignored) instead
 ```
 EXTRA_ALLOWED_ORIGIN=https://your-dev-host.example.com
 ```
+
+## License
+
+Distributed under the Apache License, Version 2.0. See [LICENSE](LICENSE) for more information.
