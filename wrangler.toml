@@ -9,3 +9,20 @@ ALLOWED_ORIGIN = "https://hub.yamanashi.dev"
 binding = "SYNC_KV"
 id = "0af76ff745a54e12ab0bc3e8f4c20275"
 preview_id = "4d52e592dca74999b4b8903bb268fec0"
+
+# namespace_id は Cloudflare アカウント内で一意にする(同じ値だと他の Worker とも回数を共有する)
+[[ratelimits]]
+name = "READ_RATE_LIMITER"
+namespace_id = "2026123001"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[ratelimits]]
+name = "ISSUE_RATE_LIMITER"
+namespace_id = "2026123002"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

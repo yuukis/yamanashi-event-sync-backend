@@ -1,5 +1,6 @@
 import { generateUniqueCode, CODE_CHARSET, CODE_LENGTH } from './code';
 import { corsHeaders } from './cors';
+import { isRateLimited } from './rateLimit';
 import { isValidSyncPayload, formatExpiresAt, MAX_PAYLOAD_BYTES, TTL_SECONDS } from './sync';
 import type { Env } from './types';
 
@@ -43,6 +44,10 @@ async function handlePostSync(request: Request, env: Env): Promise<Response> {
     return jsonResponse(request, { error: 'Invalid payload' }, 400, env);
   }
 
+  if (await isRateLimited(request, env.ISSUE_RATE_LIMITER)) {
+    return jsonResponse(request, { error: 'Too Many Requests' }, 429, env);
+  }
+
   const code = await generateUniqueCode(env.SYNC_KV);
   await env.SYNC_KV.put(code, rawBody, { expirationTtl: TTL_SECONDS });
 
@@ -56,6 +61,11 @@ async function handleGetSync(request: Request, rawCode: string, env: Env): Promi
 
   if (!CODE_PATTERN.test(code)) {
     return jsonResponse(request, { error: 'Not Found' }, 404, env);
+  }
+
+  // 超過した相手に中身を返さず、KVの読み込みも発生させないよう、KVを読む前に数える。
+  if (await isRateLimited(request, env.READ_RATE_LIMITER)) {
+    return jsonResponse(request, { error: 'Too Many Requests' }, 429, env);
   }
 
   const value = await env.SYNC_KV.get(code);

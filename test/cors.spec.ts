@@ -3,7 +3,12 @@ import { corsHeaders, DEFAULT_ALLOWED_ORIGIN, getAllowedOrigins } from '../src/c
 import type { Env } from '../src/types';
 
 function buildEnv(overrides: Partial<Env> = {}): Env {
-  return { SYNC_KV: {} as Env['SYNC_KV'], ...overrides };
+  return {
+    SYNC_KV: {} as Env['SYNC_KV'],
+    READ_RATE_LIMITER: {} as RateLimit,
+    ISSUE_RATE_LIMITER: {} as RateLimit,
+    ...overrides,
+  };
 }
 
 function requestWithOrigin(origin: string | undefined): Request {
