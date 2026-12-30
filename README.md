@@ -31,6 +31,7 @@ Errors:
 
 - `400` — invalid request body (malformed JSON, `version` mismatch, empty or invalid `uids`)
 - `413` — payload exceeds 100KB
+- `429` — too many requests from the same client (see [Rate limits](#rate-limits))
 
 ### `GET /sync/:code`
 
@@ -38,12 +39,25 @@ Retrieves the data associated with a code. `code` is case-insensitive.
 
 - On a successful retrieval, the data for that code is immediately deleted from KV (one-time retrieval)
 - Returns `404` if the code does not exist, has expired, or was already retrieved
+- Returns `429` if there are too many requests from the same client (see [Rate limits](#rate-limits))
 
 Response (200):
 
 ```json
 { "version": 1, "uids": ["event_383282@connpass.com", "event_384783@connpass.com"] }
 ```
+
+### Rate limits
+
+| Endpoint          | Limit per client       | What is counted                                                    |
+| ----------------- | ---------------------- | ------------------------------------------------------------------ |
+| `GET /sync/:code` | 60 requests per minute | Every read of a well-formed code, whether or not the code is found |
+| `POST /sync`      | 10 requests per minute | Every request with a valid body                                    |
+
+Requests over the limit get `429` with `{ "error": "Too Many Requests" }`.
+
+- A client is identified by its IP address. IPv6 addresses are grouped by their first 64 bits. People on the same network (e.g. venue Wi-Fi) may share one limit.
+- The limits use the [Workers Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/), configured in the `[[ratelimits]]` sections of `wrangler.toml`. Counts are approximate and separate for each Cloudflare location. Each `namespace_id` must be unique within the Cloudflare account.
 
 ## Local development
 

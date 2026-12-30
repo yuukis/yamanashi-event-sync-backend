@@ -1,5 +1,7 @@
 export interface Env {
   SYNC_KV: KVNamespace;
+  READ_RATE_LIMITER: RateLimit;
+  ISSUE_RATE_LIMITER: RateLimit;
   ALLOWED_ORIGIN?: string;
   // 開発環境などの追加許可オリジン。リポジトリに公開したくない値のため
   // wrangler.toml の [vars] には書かず、`wrangler secret put` で設定する。
