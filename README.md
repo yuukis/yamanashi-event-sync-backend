@@ -64,14 +64,14 @@ Request body (JSON, 4KB limit):
 }
 ```
 
-| Field         | Required | Rules                                                              |
-| ------------- | -------- | ------------------------------------------------------------------ |
-| `version`     | yes      | Must be `1`                                                        |
-| `name`        | no       | Up to 20 characters                                                |
-| `profile_url` | no       | A valid URL starting with `https://`, up to 200 characters         |
-| `groups`      | yes      | Array of up to 5 group keys (may be empty), 1–200 characters each  |
-| `events`      | yes      | Array of up to 5 event UIDs (may be empty), 1–200 characters each  |
-| `place`       | no       | One event UID, 1–200 characters                                    |
+| Field         | Required | Rules                                                                                                      |
+| ------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `version`     | yes      | Must be `1`                                                                                                |
+| `name`        | no       | Up to 20 characters                                                                                        |
+| `profile_url` | no       | A valid URL starting with `https://`, up to 200 characters. No username, password, whitespace or backslash |
+| `groups`      | yes      | Array of up to 5 group keys (may be empty), 1–200 characters each                                          |
+| `events`      | yes      | Array of up to 5 event UIDs (may be empty), 1–200 characters each                                          |
+| `place`       | no       | One event UID, 1–200 characters                                                                            |
 
 - Omit optional fields that have no value; `null` is rejected
 - Unknown fields are rejected

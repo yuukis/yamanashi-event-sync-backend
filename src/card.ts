@@ -10,7 +10,7 @@ const MAX_ID_LENGTH = 200;
 const ALLOWED_KEYS = new Set(['version', 'name', 'profile_url', 'groups', 'events', 'place']);
 
 // 制御文字・改行のほか、表示の並びを入れ替えて別の文字列に見せられる双方向制御文字も拒否する。
-const UNSAFE_CHARS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u;
+const UNSAFE_CHARS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
 
 function isSafeText(value: unknown, maxLength: number): value is string {
   // 絵文字などのサロゲートペアも1文字と数えるため、lengthではなくコードポイントで数える。
@@ -26,7 +26,14 @@ function isIdList(value: unknown): value is string[] {
 }
 
 function isProfileUrl(value: unknown): value is string {
-  return isSafeText(value, MAX_PROFILE_URL_LENGTH) && value.startsWith('https://') && URL.canParse(value);
+  // URLの解析は空白や余分なスラッシュを黙って直すため、見た目と違う場所を指す書き方を先に拒否する。
+  if (!isSafeText(value, MAX_PROFILE_URL_LENGTH) || !/^https:\/\/[^/\\\s][^\\\s]*$/.test(value) || !URL.canParse(value)) {
+    return false;
+  }
+
+  // https://github.com@evil.example/ のように、別のサイトに見せかけられるため拒否する。
+  const { username, password } = new URL(value);
+  return username === '' && password === '';
 }
 
 export function isValidCardPayload(payload: unknown): payload is CardPayload {
