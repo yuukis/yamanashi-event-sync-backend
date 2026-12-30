@@ -26,3 +26,19 @@ namespace_id = "2026123002"
   [ratelimits.simple]
   limit = 10
   period = 60
+
+[[ratelimits]]
+name = "CARD_READ_RATE_LIMITER"
+namespace_id = "2026123003"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[ratelimits]]
+name = "CARD_ISSUE_RATE_LIMITER"
+namespace_id = "2026123004"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60

@@ -16,10 +16,10 @@ export function generateCode(): string {
   return code;
 }
 
-export async function generateUniqueCode(kv: Env['SYNC_KV']): Promise<string> {
+export async function generateUniqueCode(kv: Env['SYNC_KV'], keyPrefix: string): Promise<string> {
   for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
     const code = generateCode();
-    const existing = await kv.get(code);
+    const existing = await kv.get(keyPrefix + code);
     if (existing === null) {
       return code;
     }
