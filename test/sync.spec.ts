@@ -1,5 +1,5 @@
 import { env, SELF } from 'cloudflare:test';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 const ORIGIN = 'http://localhost';
 
@@ -17,7 +17,7 @@ function getSync(code: string) {
 }
 
 describe('POST /sync', () => {
-  it('発行したコードでデータを1回だけ取得できる', async () => {
+  it('発行したコードで、有効期限のあいだは何度でもデータを取得できる', async () => {
     const payload = { version: 1, uids: ['event_383282@connpass.com', 'event_384783@connpass.com'] };
 
     const postResponse = await postSync(payload);
@@ -34,7 +34,20 @@ describe('POST /sync', () => {
     expect(getBody).toEqual(payload);
 
     const secondGetResponse = await getSync(postBody.code);
-    expect(secondGetResponse.status).toBe(404);
+    expect(secondGetResponse.status).toBe(200);
+    expect(await secondGetResponse.json()).toEqual(payload);
+  });
+
+  it('10分で消える期限を付けてKVに保存する', async () => {
+    const before = Math.floor(Date.now() / 1000);
+    const postResponse = await postSync({ version: 1, uids: ['event_1@connpass.com'] });
+    const after = Math.ceil(Date.now() / 1000);
+    const { code } = await postResponse.json<{ code: string }>();
+
+    const { keys } = await env.SYNC_KV.list({ prefix: code });
+    expect(keys).toHaveLength(1);
+    expect(keys[0]?.expiration).toBeGreaterThanOrEqual(before + 600);
+    expect(keys[0]?.expiration).toBeLessThanOrEqual(after + 600);
   });
 
   it('レスポンスにCache-Control: no-storeが設定される', async () => {
@@ -96,20 +109,6 @@ describe('GET /sync/:code', () => {
   it('コード形式が不正な場合は404になる', async () => {
     const response = await getSync('!!!');
     expect(response.status).toBe(404);
-  });
-
-  it('KVのdelete失敗時もデータ自体は200で返す', async () => {
-    const payload = { version: 1, uids: ['event_1@connpass.com'] };
-    const postResponse = await postSync(payload);
-    const { code } = await postResponse.json<{ code: string }>();
-
-    const deleteSpy = vi.spyOn(env.SYNC_KV, 'delete').mockRejectedValueOnce(new Error('KV unavailable'));
-
-    const getResponse = await getSync(code);
-    expect(getResponse.status).toBe(200);
-    expect(await getResponse.json()).toEqual(payload);
-
-    deleteSpy.mockRestore();
   });
 
   it('404レスポンスのエラーメッセージ表記が統一されている', async () => {
