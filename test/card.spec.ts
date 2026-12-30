@@ -13,6 +13,14 @@ const CARD = {
   events: ['event_123456@connpass.com'],
   place: 'event_789012@connpass.com',
 };
+
+// 先頭のバイトだけが本物の、指定した長さのdata: URLを作る。
+const WEBP_HEAD = 'RIFF\x00\x00\x00\x00WEBP';
+const JPEG_HEAD = '\xFF\xD8\xFF\xE0';
+function avatar(type: string, head: string, size = 32) {
+  return `data:image/${type};base64,${btoa(head.padEnd(size, '\x00'))}`;
+}
+
 const MINIMAL = { version: 1, groups: [], events: [] };
 
 // 発行の回数制限に当たらないよう、送るたびに別の相手にする。
@@ -80,9 +88,29 @@ describe('POST /card・GET /card/:code', () => {
     expect((await post('/card', '{invalid json')).status).toBe(400);
   });
 
-  it('4KBちょうどまでは受け付け、超えると413になる', async () => {
+  it('アイコンの画像を、受け取ったとおりに返す', async () => {
+    const card = { ...CARD, avatar: avatar('webp', WEBP_HEAD, 12000) };
+    const { code } = await issue('/card', card);
+    expect(await (await read('/card', code)).json()).toEqual(card);
+  });
+
+  it('すべての項目を長さの上限まで入れても(idは半角)、大きさの上限に収まる', async () => {
+    const id = 'a'.repeat(200);
+    const prefix = 'data:image/jpeg;base64,/9j/';
+    await issue('/card', {
+      version: 1,
+      name: '🍇'.repeat(20),
+      profile_url: 'https://example.com/'.padEnd(200, 'a'),
+      avatar: prefix.padEnd(16383, 'A'),
+      groups: Array(5).fill(id),
+      events: Array(5).fill(id),
+      place: id,
+    });
+  });
+
+  it('20KBちょうどまでは受け付け、超えると413になる', async () => {
     const json = JSON.stringify(CARD);
-    const padding = 4096 - new TextEncoder().encode(json).byteLength;
+    const padding = 20480 - new TextEncoder().encode(json).byteLength;
     expect((await post('/card', json + ' '.repeat(padding))).status).toBe(200);
     expect((await post('/card', json + ' '.repeat(padding + 1))).status).toBe(413);
   });
@@ -166,6 +194,9 @@ describe('isValidCardPayload', () => {
     ['末尾に/のないURL', { ...MINIMAL, profile_url: 'https://github.com' }],
     ['パスに@が入るURL', { ...MINIMAL, profile_url: 'https://example.com/@name' }],
     ['日本語の入ったURL', { ...MINIMAL, profile_url: 'https://example.com/やまなし?q=ぶどう#頁' }],
+    ['WebPのアイコン', { ...MINIMAL, avatar: avatar('webp', WEBP_HEAD) }],
+    ['JPEGのアイコン', { ...MINIMAL, avatar: avatar('jpeg', JPEG_HEAD) }],
+    ['16,383文字のアイコン', { ...MINIMAL, avatar: 'data:image/jpeg;base64,/9j/'.padEnd(16383, 'A') }],
     ['5件の並び', { ...MINIMAL, groups: Array(5).fill('g'), events: Array(5).fill('e') }],
     ['200文字のid', { ...MINIMAL, groups: [id(200)], events: [id(200)], place: id(200) }],
   ])('受け付ける: %s', (_label, payload) => {
@@ -200,6 +231,22 @@ describe('isValidCardPayload', () => {
     ['URLとして読めない文字列', { ...MINIMAL, profile_url: 'https://' }],
     ['改行の入ったURL', { ...MINIMAL, profile_url: 'https://example.com/\na' }],
     ['201文字のURL', { ...MINIMAL, profile_url: url(201) }],
+    ['16,385文字のアイコン', { ...MINIMAL, avatar: 'data:image/jpeg;base64,/9j/'.padEnd(16385, 'A') }],
+    ['nullのアイコン', { ...MINIMAL, avatar: null }],
+    ['空のアイコン', { ...MINIMAL, avatar: '' }],
+    ['中身のないアイコン', { ...MINIMAL, avatar: 'data:image/webp;base64,' }],
+    ['SVGのアイコン', { ...MINIMAL, avatar: avatar('svg+xml', '<svg onload="alert(1)"/>') }],
+    ['PNGのアイコン', { ...MINIMAL, avatar: avatar('png', '\x89PNG\r\n\x1A\n') }],
+    ['GIFのアイコン', { ...MINIMAL, avatar: avatar('gif', 'GIF89a') }],
+    ['WebPと名乗るJPEG', { ...MINIMAL, avatar: avatar('webp', JPEG_HEAD) }],
+    ['JPEGと名乗るWebP', { ...MINIMAL, avatar: avatar('jpeg', WEBP_HEAD) }],
+    ['WebPと名乗るSVG', { ...MINIMAL, avatar: avatar('webp', '<svg onload="alert(1)"/>') }],
+    ['WebPでないRIFF', { ...MINIMAL, avatar: avatar('webp', 'RIFF\x00\x00\x00\x00WAVE') }],
+    ['httpsの画像のURL', { ...MINIMAL, avatar: 'https://example.com/a.webp' }],
+    ['base64でないdata: URL', { ...MINIMAL, avatar: 'data:image/webp,RIFF0000WEBP' }],
+    ['base64にない文字の入ったアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG_HEAD, 30)}!AAA` }],
+    ['改行の入ったアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG_HEAD, 30)}\n` }],
+    ['base64として長さの合わないアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG_HEAD, 30)}A` }],
     ['groupsなし', { version: 1, events: [] }],
     ['eventsなし', { version: 1, groups: [] }],
     ['配列でないgroups', { ...MINIMAL, groups: 'key1' }],

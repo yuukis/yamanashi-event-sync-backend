@@ -19,6 +19,7 @@ export interface CardPayload {
   version: 1;
   name?: string;
   profile_url?: string;
+  avatar?: string;
   groups: string[];
   events: string[];
   place?: string;
