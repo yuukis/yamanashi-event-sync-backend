@@ -1,13 +1,14 @@
+import { isValidAvatar } from './avatar';
 import type { CardPayload } from './types';
 
-export const MAX_CARD_BYTES = 4 * 1024;
+export const MAX_CARD_BYTES = 20 * 1024;
 
 const MAX_NAME_LENGTH = 20;
 const MAX_PROFILE_URL_LENGTH = 200;
 const MAX_LIST_ITEMS = 5;
 const MAX_ID_LENGTH = 200;
 
-const ALLOWED_KEYS = new Set(['version', 'name', 'profile_url', 'groups', 'events', 'place']);
+const ALLOWED_KEYS = new Set(['version', 'name', 'profile_url', 'avatar', 'groups', 'events', 'place']);
 
 // 制御文字・改行のほか、表示の並びを入れ替えて別の文字列に見せられる双方向制御文字も拒否する。
 const UNSAFE_CHARS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
@@ -48,6 +49,7 @@ export function isValidCardPayload(payload: unknown): payload is CardPayload {
     candidate.version === 1 &&
     (candidate.name === undefined || isSafeText(candidate.name, MAX_NAME_LENGTH)) &&
     (candidate.profile_url === undefined || isProfileUrl(candidate.profile_url)) &&
+    (candidate.avatar === undefined || isValidAvatar(candidate.avatar)) &&
     isIdList(candidate.groups) &&
     isIdList(candidate.events) &&
     (candidate.place === undefined || isId(candidate.place))
