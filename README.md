@@ -79,7 +79,7 @@ Request body (JSON, 20KB limit):
 - Unknown fields are rejected
 - Control characters (including line breaks) and bidirectional control characters are rejected in every string
 - Characters are counted as Unicode code points
-- `avatar` must start with `data:image/webp;base64,` or `data:image/jpeg;base64,`, be decodable as base64, and have leading bytes that match the declared type. Other types, including SVG, are rejected
+- `avatar` must start with `data:image/webp;base64,` or `data:image/jpeg;base64,`, be decodable as base64, and contain a still image of the declared type no larger than 96×96 pixels. Other types, including SVG, are rejected
 
 Errors:
 
@@ -91,7 +91,7 @@ Errors:
 
 Retrieves the card associated with a code. It behaves the same as `GET /sync/:code`. Sync codes and card codes are separate: using one with the other endpoint returns `404`.
 
-`name` and `profile_url` are free input from the sender. Clients must display `name` as plain text and re-check `profile_url` before linking to it. `avatar` is returned as sent; only its leading bytes are checked, so clients must display it only as an image.
+`name` and `profile_url` are free input from the sender. Clients must display `name` as plain text and re-check `profile_url` before linking to it. `avatar` is returned as sent; only its headers are checked, so clients must display it only as an image.
 
 ### Rate limits
 

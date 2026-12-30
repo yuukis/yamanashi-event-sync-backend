@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { isValidCardPayload } from '../src/card';
 import worker from '../src/index';
 import type { Env } from '../src/types';
+import { IMAGES } from './avatarImages';
 
 const ORIGIN = 'http://localhost';
 const CARD = {
@@ -14,12 +15,18 @@ const CARD = {
   place: 'event_789012@connpass.com',
 };
 
-// 先頭のバイトだけが本物の、指定した長さのdata: URLを作る。
-const WEBP_HEAD = 'RIFF\x00\x00\x00\x00WEBP';
-const JPEG_HEAD = '\xFF\xD8\xFF\xE0';
-function avatar(type: string, head: string, size = 32) {
-  return `data:image/${type};base64,${btoa(head.padEnd(size, '\x00'))}`;
+function avatar(type: string, bytes: string) {
+  return `data:image/${type};base64,${btoa(bytes)}`;
 }
+
+function bytesOf(dataUrl: string) {
+  return atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+}
+
+const WEBP = bytesOf(IMAGES['webpLossy 96x96']);
+const JPEG = bytesOf(IMAGES['jpegBaseline 96x96']);
+// data: URLが、長さの上限(16,384文字)に収まる最長の16,383文字になるバイト数。
+const MAX_AVATAR_BYTES = 12270;
 
 const MINIMAL = { version: 1, groups: [], events: [] };
 
@@ -89,19 +96,18 @@ describe('POST /card・GET /card/:code', () => {
   });
 
   it('アイコンの画像を、受け取ったとおりに返す', async () => {
-    const card = { ...CARD, avatar: avatar('webp', WEBP_HEAD, 12000) };
+    const card = { ...CARD, avatar: IMAGES['webpLossy 96x96'] };
     const { code } = await issue('/card', card);
     expect(await (await read('/card', code)).json()).toEqual(card);
   });
 
   it('すべての項目を長さの上限まで入れても(idは半角)、大きさの上限に収まる', async () => {
     const id = 'a'.repeat(200);
-    const prefix = 'data:image/jpeg;base64,/9j/';
     await issue('/card', {
       version: 1,
       name: '🍇'.repeat(20),
       profile_url: 'https://example.com/'.padEnd(200, 'a'),
-      avatar: prefix.padEnd(16383, 'A'),
+      avatar: avatar('jpeg', JPEG.padEnd(MAX_AVATAR_BYTES, '\x00')),
       groups: Array(5).fill(id),
       events: Array(5).fill(id),
       place: id,
@@ -194,9 +200,7 @@ describe('isValidCardPayload', () => {
     ['末尾に/のないURL', { ...MINIMAL, profile_url: 'https://github.com' }],
     ['パスに@が入るURL', { ...MINIMAL, profile_url: 'https://example.com/@name' }],
     ['日本語の入ったURL', { ...MINIMAL, profile_url: 'https://example.com/やまなし?q=ぶどう#頁' }],
-    ['WebPのアイコン', { ...MINIMAL, avatar: avatar('webp', WEBP_HEAD) }],
-    ['JPEGのアイコン', { ...MINIMAL, avatar: avatar('jpeg', JPEG_HEAD) }],
-    ['16,383文字のアイコン', { ...MINIMAL, avatar: 'data:image/jpeg;base64,/9j/'.padEnd(16383, 'A') }],
+    ['長さの上限に収まるアイコン', { ...MINIMAL, avatar: avatar('webp', WEBP.padEnd(MAX_AVATAR_BYTES, '\x00')) }],
     ['5件の並び', { ...MINIMAL, groups: Array(5).fill('g'), events: Array(5).fill('e') }],
     ['200文字のid', { ...MINIMAL, groups: [id(200)], events: [id(200)], place: id(200) }],
   ])('受け付ける: %s', (_label, payload) => {
@@ -231,22 +235,25 @@ describe('isValidCardPayload', () => {
     ['URLとして読めない文字列', { ...MINIMAL, profile_url: 'https://' }],
     ['改行の入ったURL', { ...MINIMAL, profile_url: 'https://example.com/\na' }],
     ['201文字のURL', { ...MINIMAL, profile_url: url(201) }],
-    ['16,385文字のアイコン', { ...MINIMAL, avatar: 'data:image/jpeg;base64,/9j/'.padEnd(16385, 'A') }],
+    ['長さの上限を超えるアイコン', { ...MINIMAL, avatar: avatar('webp', WEBP.padEnd(MAX_AVATAR_BYTES + 1, '\x00')) }],
     ['nullのアイコン', { ...MINIMAL, avatar: null }],
     ['空のアイコン', { ...MINIMAL, avatar: '' }],
     ['中身のないアイコン', { ...MINIMAL, avatar: 'data:image/webp;base64,' }],
     ['SVGのアイコン', { ...MINIMAL, avatar: avatar('svg+xml', '<svg onload="alert(1)"/>') }],
     ['PNGのアイコン', { ...MINIMAL, avatar: avatar('png', '\x89PNG\r\n\x1A\n') }],
     ['GIFのアイコン', { ...MINIMAL, avatar: avatar('gif', 'GIF89a') }],
-    ['WebPと名乗るJPEG', { ...MINIMAL, avatar: avatar('webp', JPEG_HEAD) }],
-    ['JPEGと名乗るWebP', { ...MINIMAL, avatar: avatar('jpeg', WEBP_HEAD) }],
+    ['WebPと名乗るJPEG', { ...MINIMAL, avatar: avatar('webp', JPEG) }],
+    ['JPEGと名乗るWebP', { ...MINIMAL, avatar: avatar('jpeg', WEBP) }],
     ['WebPと名乗るSVG', { ...MINIMAL, avatar: avatar('webp', '<svg onload="alert(1)"/>') }],
-    ['WebPでないRIFF', { ...MINIMAL, avatar: avatar('webp', 'RIFF\x00\x00\x00\x00WAVE') }],
+    ['WebPでないRIFF', { ...MINIMAL, avatar: avatar('webp', WEBP.replace('WEBP', 'WAVE')) }],
+    ['縦横が分かる前に終わるWebP', { ...MINIMAL, avatar: avatar('webp', WEBP.slice(0, 24)) }],
+    ['縦横が分かる前に終わるJPEG', { ...MINIMAL, avatar: avatar('jpeg', JPEG.slice(0, 20)) }],
+    ['縦横を持たないJPEG', { ...MINIMAL, avatar: avatar('jpeg', '\xFF\xD8\xFF\xD9') }],
     ['httpsの画像のURL', { ...MINIMAL, avatar: 'https://example.com/a.webp' }],
     ['base64でないdata: URL', { ...MINIMAL, avatar: 'data:image/webp,RIFF0000WEBP' }],
-    ['base64にない文字の入ったアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG_HEAD, 30)}!AAA` }],
-    ['改行の入ったアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG_HEAD, 30)}\n` }],
-    ['base64として長さの合わないアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG_HEAD, 30)}A` }],
+    ['base64にない文字の入ったアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG.padEnd(600, '\x00'))}!AAA` }],
+    ['改行の入ったアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG.padEnd(600, '\x00'))}\n` }],
+    ['base64として長さの合わないアイコン', { ...MINIMAL, avatar: `${avatar('jpeg', JPEG.padEnd(600, '\x00'))}A` }],
     ['groupsなし', { version: 1, events: [] }],
     ['eventsなし', { version: 1, groups: [] }],
     ['配列でないgroups', { ...MINIMAL, groups: 'key1' }],
@@ -261,5 +268,30 @@ describe('isValidCardPayload', () => {
     ['201文字のplace', { ...MINIMAL, place: id(201) }],
   ])('受け付けない: %s', (_label, payload) => {
     expect(isValidCardPayload(payload)).toBe(false);
+  });
+
+  it.each(Object.entries(IMAGES))('96×96までの、動かない画像だけを受け付ける: %s', (label, image) => {
+    const expected = label.endsWith('96x96') && !label.startsWith('webpAnimated');
+    expect(isValidCardPayload({ ...MINIMAL, avatar: image })).toBe(expected);
+  });
+
+  it('外側の大きさを小さく偽ったWebPも、中の画像の大きさで拒否する', () => {
+    const outer = bytesOf(IMAGES['webpExtended 96x96']);
+    const inner = bytesOf(IMAGES['webpLossless 97x96']);
+    // RIFFの頭(12バイト)とVP8X(18バイト)だけを小さい画像から取り、中身を大きい画像に差し替える。
+    const forged = outer.slice(0, 30) + inner.slice(12);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', forged) })).toBe(false);
+  });
+
+  it.each([
+    ['詰め物のFF', '\xFF'],
+    ['長さを持たない区切り(RST0)', '\xFF\xD0'],
+    ['長さを持たない区切り(TEM)', '\xFF\x01'],
+  ])('%sを挟んで本当の縦横を隠したJPEGを拒否する', (_label, filler) => {
+    const large = bytesOf(IMAGES['jpegBaseline 97x96']);
+    const forged = large.slice(0, 2) + filler + large.slice(2);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('jpeg', forged) })).toBe(false);
+    const small = JPEG.slice(0, 2) + filler + JPEG.slice(2);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('jpeg', small) })).toBe(false);
   });
 });
