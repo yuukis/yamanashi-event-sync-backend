@@ -2,9 +2,9 @@
 
 A short-lived relay server used by the [yamanashi-event-frontend](https://github.com/yuukis/yamanashi-event-frontend) multi-device sync feature ([frontend#60](https://github.com/yuukis/yamanashi-event-frontend/issues/60)).
 
-Built on Cloudflare Workers + Workers KV. Data (such as a list of "planning to attend" event UIDs) is registered and issued a 6-character code, which can then be read on another device to retrieve the original data. Data is stored in KV for 10 minutes only and is deleted once retrieved. This service has no authentication or account features — it is for anonymous, one-time use only.
+Built on Cloudflare Workers + Workers KV. Data (such as a list of "planning to attend" event UIDs) is registered and issued a 6-character code, which can then be read on another device to retrieve the original data. Data is stored in KV for 10 minutes only. Until it expires, it can be read any number of times with the same code, by anyone who has the code. This service has no authentication or account features — it is for anonymous, short-lived use only.
 
-Note: retrieval is best-effort one-time due to Workers KV's eventually-consistent nature; a duplicate read from another PoP shortly after the first is theoretically possible.
+Note: Workers KV is eventually consistent. A newly issued code can take up to about 60 seconds to become visible in other Cloudflare locations, so a read right after issuing may briefly return `404`.
 
 ## API
 
@@ -37,8 +37,8 @@ Errors:
 
 Retrieves the data associated with a code. `code` is case-insensitive.
 
-- On a successful retrieval, the data for that code is immediately deleted from KV (one-time retrieval)
-- Returns `404` if the code does not exist, has expired, or was already retrieved
+- The same code can be read any number of times until it expires (10 minutes after it was issued)
+- Returns `404` if the code does not exist or has expired
 - Returns `429` if there are too many requests from the same client (see [Rate limits](#rate-limits))
 
 Response (200):

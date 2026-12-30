@@ -29,7 +29,6 @@ function setup({ read = true, issue = true } = {}) {
   const kv = {
     get: vi.fn(async () => null),
     put: vi.fn(async () => undefined),
-    delete: vi.fn(async () => undefined),
   };
   const testEnv: Env = {
     ...env,
