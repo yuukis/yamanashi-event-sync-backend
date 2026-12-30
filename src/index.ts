@@ -1,3 +1,4 @@
+import { isValidCardPayload, MAX_CARD_BYTES } from './card';
 import { generateUniqueCode, CODE_CHARSET, CODE_LENGTH } from './code';
 import { corsHeaders } from './cors';
 import { isRateLimited } from './rateLimit';
@@ -5,6 +6,38 @@ import { isValidSyncPayload, formatExpiresAt, MAX_PAYLOAD_BYTES, TTL_SECONDS } f
 import type { Env } from './types';
 
 const CODE_PATTERN = new RegExp(`^[${CODE_CHARSET}]{${CODE_LENGTH}}$`);
+
+interface Relay {
+  // 引き継ぎとカードのコードが混ざらないよう、KVのキーの頭に付けて分ける。
+  keyPrefix: string;
+  maxBytes: number;
+  isValidPayload: (payload: unknown) => boolean;
+  readLimiter: (env: Env) => RateLimit;
+  issueLimiter: (env: Env) => RateLimit;
+}
+
+const RELAYS = new Map<string, Relay>([
+  [
+    'sync',
+    {
+      keyPrefix: '',
+      maxBytes: MAX_PAYLOAD_BYTES,
+      isValidPayload: isValidSyncPayload,
+      readLimiter: (env) => env.READ_RATE_LIMITER,
+      issueLimiter: (env) => env.ISSUE_RATE_LIMITER,
+    },
+  ],
+  [
+    'card',
+    {
+      keyPrefix: 'card:',
+      maxBytes: MAX_CARD_BYTES,
+      isValidPayload: isValidCardPayload,
+      readLimiter: (env) => env.CARD_READ_RATE_LIMITER,
+      issueLimiter: (env) => env.CARD_ISSUE_RATE_LIMITER,
+    },
+  ],
+]);
 
 function responseHeaders(request: Request, env: Env): Record<string, string> {
   return {
@@ -21,14 +54,14 @@ function jsonResponse(request: Request, body: unknown, status: number, env: Env)
   });
 }
 
-async function handlePostSync(request: Request, env: Env): Promise<Response> {
+async function handleIssue(request: Request, relay: Relay, env: Env): Promise<Response> {
   const contentLength = request.headers.get('content-length');
-  if (contentLength !== null && Number(contentLength) > MAX_PAYLOAD_BYTES) {
+  if (contentLength !== null && Number(contentLength) > relay.maxBytes) {
     return jsonResponse(request, { error: 'Payload too large' }, 413, env);
   }
 
   const bodyBuffer = await request.arrayBuffer();
-  if (bodyBuffer.byteLength > MAX_PAYLOAD_BYTES) {
+  if (bodyBuffer.byteLength > relay.maxBytes) {
     return jsonResponse(request, { error: 'Payload too large' }, 413, env);
   }
   const rawBody = new TextDecoder().decode(bodyBuffer);
@@ -40,23 +73,24 @@ async function handlePostSync(request: Request, env: Env): Promise<Response> {
     return jsonResponse(request, { error: 'Invalid JSON' }, 400, env);
   }
 
-  if (!isValidSyncPayload(payload)) {
+  if (!relay.isValidPayload(payload)) {
     return jsonResponse(request, { error: 'Invalid payload' }, 400, env);
   }
 
-  if (await isRateLimited(request, env.ISSUE_RATE_LIMITER)) {
+  if (await isRateLimited(request, relay.issueLimiter(env))) {
     return jsonResponse(request, { error: 'Too Many Requests' }, 429, env);
   }
 
-  const code = await generateUniqueCode(env.SYNC_KV);
-  await env.SYNC_KV.put(code, rawBody, { expirationTtl: TTL_SECONDS });
+  const code = await generateUniqueCode(env.SYNC_KV, relay.keyPrefix);
+  // 同じ項目が重なったJSONなど、確かめていない中身を残さないよう、読み取った結果のほうを保存する。
+  await env.SYNC_KV.put(relay.keyPrefix + code, JSON.stringify(payload), { expirationTtl: TTL_SECONDS });
 
   const expiresAt = formatExpiresAt(Date.now() + TTL_SECONDS * 1000);
 
   return jsonResponse(request, { code, expires_at: expiresAt }, 200, env);
 }
 
-async function handleGetSync(request: Request, rawCode: string, env: Env): Promise<Response> {
+async function handleRead(request: Request, relay: Relay, rawCode: string, env: Env): Promise<Response> {
   const code = rawCode.toUpperCase();
 
   if (!CODE_PATTERN.test(code)) {
@@ -64,11 +98,11 @@ async function handleGetSync(request: Request, rawCode: string, env: Env): Promi
   }
 
   // 超過した相手に中身を返さず、KVの読み込みも発生させないよう、KVを読む前に数える。
-  if (await isRateLimited(request, env.READ_RATE_LIMITER)) {
+  if (await isRateLimited(request, relay.readLimiter(env))) {
     return jsonResponse(request, { error: 'Too Many Requests' }, 429, env);
   }
 
-  const value = await env.SYNC_KV.get(code);
+  const value = await env.SYNC_KV.get(relay.keyPrefix + code);
   if (value === null) {
     return jsonResponse(request, { error: 'Not Found' }, 404, env);
   }
@@ -87,27 +121,19 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     }
 
-    if (request.method === 'POST' && url.pathname === '/sync') {
-      try {
-        return await handlePostSync(request, env);
-      } catch (err) {
-        console.error(err);
-        return jsonResponse(request, { error: 'Internal Server Error' }, 500, env);
-      }
-    }
+    const [, name = '', code] = url.pathname.match(/^\/([^/]+)(?:\/([^/]+))?$/) ?? [];
+    const relay = RELAYS.get(name);
 
-    const getSyncMatch = url.pathname.match(/^\/sync\/([^/]+)$/);
-    if (request.method === 'GET' && getSyncMatch) {
-      const code = getSyncMatch[1];
-      if (code === undefined) {
-        return jsonResponse(request, { error: 'Not Found' }, 404, env);
+    try {
+      if (relay && request.method === 'POST' && code === undefined) {
+        return await handleIssue(request, relay, env);
       }
-      try {
-        return await handleGetSync(request, code, env);
-      } catch (err) {
-        console.error(err);
-        return jsonResponse(request, { error: 'Internal Server Error' }, 500, env);
+      if (relay && request.method === 'GET' && code !== undefined) {
+        return await handleRead(request, relay, code, env);
       }
+    } catch (err) {
+      console.error(err);
+      return jsonResponse(request, { error: 'Internal Server Error' }, 500, env);
     }
 
     return jsonResponse(request, { error: 'Not Found' }, 404, env);

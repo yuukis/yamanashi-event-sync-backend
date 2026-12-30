@@ -47,12 +47,59 @@ Response (200):
 { "version": 1, "uids": ["event_383282@connpass.com", "event_384783@connpass.com"] }
 ```
 
+### `POST /card`
+
+Registers a self-introduction card ([frontend#224](https://github.com/yuukis/yamanashi-event-frontend/issues/224)) and issues a 6-character code. The response has the same form as `POST /sync`.
+
+Request body (JSON, 4KB limit):
+
+```json
+{
+  "version": 1,
+  "name": "やまなし",
+  "profile_url": "https://github.com/yamanashi",
+  "groups": ["key1", "key2"],
+  "events": ["event_123456@connpass.com"],
+  "place": "event_789012@connpass.com"
+}
+```
+
+| Field         | Required | Rules                                                              |
+| ------------- | -------- | ------------------------------------------------------------------ |
+| `version`     | yes      | Must be `1`                                                        |
+| `name`        | no       | Up to 20 characters                                                |
+| `profile_url` | no       | A valid URL starting with `https://`, up to 200 characters         |
+| `groups`      | yes      | Array of up to 5 group keys (may be empty), 1–200 characters each  |
+| `events`      | yes      | Array of up to 5 event UIDs (may be empty), 1–200 characters each  |
+| `place`       | no       | One event UID, 1–200 characters                                    |
+
+- Omit optional fields that have no value; `null` is rejected
+- Unknown fields are rejected
+- Control characters (including line breaks) and bidirectional control characters are rejected in every string
+- Characters are counted as Unicode code points
+
+Errors:
+
+- `400` — invalid request body
+- `413` — payload exceeds 4KB
+- `429` — too many requests from the same client (see [Rate limits](#rate-limits))
+
+### `GET /card/:code`
+
+Retrieves the card associated with a code. It behaves the same as `GET /sync/:code`. Sync codes and card codes are separate: using one with the other endpoint returns `404`.
+
+`name` and `profile_url` are free input from the sender. Clients must display `name` as plain text and re-check `profile_url` before linking to it.
+
 ### Rate limits
 
 | Endpoint          | Limit per client       | What is counted                                                    |
 | ----------------- | ---------------------- | ------------------------------------------------------------------ |
 | `GET /sync/:code` | 60 requests per minute | Every read of a well-formed code, whether or not the code is found |
 | `POST /sync`      | 10 requests per minute | Every request with a valid body                                    |
+| `GET /card/:code` | 60 requests per minute | Same as `GET /sync/:code`                                          |
+| `POST /card`      | 20 requests per minute | Same as `POST /sync`                                               |
+
+Each endpoint is counted separately.
 
 Requests over the limit get `429` with `{ "error": "Too Many Requests" }`.
 

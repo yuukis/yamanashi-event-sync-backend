@@ -7,6 +7,8 @@ function buildEnv(overrides: Partial<Env> = {}): Env {
     SYNC_KV: {} as Env['SYNC_KV'],
     READ_RATE_LIMITER: {} as RateLimit,
     ISSUE_RATE_LIMITER: {} as RateLimit,
+    CARD_READ_RATE_LIMITER: {} as RateLimit,
+    CARD_ISSUE_RATE_LIMITER: {} as RateLimit,
     ...overrides,
   };
 }
