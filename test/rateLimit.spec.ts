@@ -95,6 +95,30 @@ describe('発行の回数制限', () => {
   });
 });
 
+describe('回数制限の仕組みが失敗したとき', () => {
+  it('読み出しも発行も止めずに通し、ログに残す', async () => {
+    const { testEnv, kv, readLimiter, issueLimiter } = setup();
+    const failure = new Error('rate limiter unavailable');
+    readLimiter.limit.mockRejectedValueOnce(failure);
+    issueLimiter.limit.mockRejectedValueOnce(failure);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    try {
+      const readResponse = await worker.fetch(readRequest('ZZZZZZ'), testEnv);
+      expect(readResponse.status).toBe(404);
+      expect(kv.get).toHaveBeenCalledWith('ZZZZZZ');
+
+      const issueResponse = await worker.fetch(issueRequest(), testEnv);
+      expect(issueResponse.status).toBe(200);
+      expect(kv.put).toHaveBeenCalledOnce();
+
+      expect(errorSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});
+
 describe('wrangler.tomlの設定値', () => {
   // 途中で1分の区切りをまたぐと数え直しになるため、上限の2倍まで送って確かめる。
   async function countUntilLimited(send: () => Promise<Response>, limit: number) {

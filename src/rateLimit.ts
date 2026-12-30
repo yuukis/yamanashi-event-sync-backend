@@ -19,6 +19,12 @@ export function clientKey(request: Request): string {
 }
 
 export async function isRateLimited(request: Request, limiter: RateLimit): Promise<boolean> {
-  const { success } = await limiter.limit({ key: clientKey(request) });
-  return !success;
+  // 回数制限は補助的な守りのため、仕組み自体の失敗では引き継ぎを止めずに通す。
+  try {
+    const { success } = await limiter.limit({ key: clientKey(request) });
+    return !success;
+  } catch (err) {
+    console.error('Failed to check rate limit', err);
+    return false;
+  }
 }
