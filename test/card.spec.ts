@@ -286,6 +286,13 @@ describe('isValidCardPayload', () => {
     expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', forged) })).toBe(false);
   });
 
+  it('画像の本体より前の区切りは15個まで受け付け、大量に詰めたWebPは拒否する', () => {
+    const padded = (count: number) => WEBP.slice(0, 12) + 'JUNK\x00\x00\x00\x00'.repeat(count) + WEBP.slice(12);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', padded(15)) })).toBe(true);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', padded(16)) })).toBe(false);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', padded(1500)) })).toBe(false);
+  });
+
   it.each([
     ['詰め物のFF', '\xFF'],
     ['長さを持たない区切り(RST0)', '\xFF\xD0'],

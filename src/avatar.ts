@@ -2,6 +2,9 @@ const MAX_LENGTH = 16 * 1024;
 // フロントエンドは必ず96×96に描き直す。小さいファイルでも縦横が大きいと、
 // 表示する端末のメモリを使い切らせることができるため、これより大きいものは受け付けない。
 const MAX_SIZE_PX = 96;
+// 画像の本体より前に来る区切りは、普通は数個(VP8X・ICCP・ALPHなど)。
+// 空の区切りを大量に詰めてCPU時間を使わせられないよう、数を抑える。
+const MAX_WEBP_CHUNKS = 16;
 
 // SVGはスクリプトを含められるため、WebPとJPEGだけを受け付ける。
 const DATA_URL_PATTERN = /^data:image\/(webp|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
@@ -24,7 +27,8 @@ function isAllowedWebp(view: DataView): boolean {
     return false;
   }
 
-  for (let offset = 12; ; ) {
+  let offset = 12;
+  for (let count = 0; count < MAX_WEBP_CHUNKS; count++) {
     const type = ascii(view, offset);
     const size = view.getUint32(offset + 4, true);
     const data = offset + 8;
@@ -48,6 +52,7 @@ function isAllowedWebp(view: DataView): boolean {
     }
     offset = data + size + (size % 2);
   }
+  return false;
 }
 
 function isAllowedJpeg(view: DataView): boolean {

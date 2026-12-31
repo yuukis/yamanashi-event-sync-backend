@@ -105,6 +105,11 @@ export function isValidSyncPayload(payload: unknown): payload is SyncPayload {
   return isValidV1(payload) || isValidV2(payload);
 }
 
+// version 1は、古いフロントエンドのために知らない項目があっても断らず、保存するときに落とす。
+export function toStoredSyncPayload(payload: SyncPayload): SyncPayload {
+  return payload.version === 1 ? { version: 1, uids: payload.uids } : payload;
+}
+
 export function formatExpiresAt(expiresAtMs: number): string {
   // 中継サーバー・フロントエンドともに山梨県内での利用を前提としているため、
   // タイムゾーンは JST (+09:00) に固定してフォーマットする。

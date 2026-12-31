@@ -21,6 +21,7 @@ The request body is JSON in one of two versions.
 ```
 
 - `uids` must be a non-empty array of strings
+- Unknown fields are accepted but not stored
 
 #### Version 2 (2MB limit)
 
@@ -135,7 +136,7 @@ Request body (JSON, 20KB limit):
 - Unknown fields are rejected
 - Control characters (including line breaks) and bidirectional control characters are rejected in every string
 - Characters are counted as Unicode code points
-- `avatar` must start with `data:image/webp;base64,` or `data:image/jpeg;base64,`, be decodable as base64, and contain a still image of the declared type no larger than 96×96 pixels. Other types, including SVG, are rejected
+- `avatar` must start with `data:image/webp;base64,` or `data:image/jpeg;base64,`, be decodable as base64, and contain a still image of the declared type no larger than 96×96 pixels. A WebP image may have at most 15 chunks before its image data. Other types, including SVG, are rejected
 
 Errors:
 

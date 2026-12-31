@@ -71,6 +71,13 @@ describe('POST /sync', () => {
     expect(response.status).toBe(400);
   });
 
+  it('version 1の知らない項目は、断らずに落として保存する', async () => {
+    const response = await postSync({ version: 1, uids: ['event_1@connpass.com'], memo: 'x' });
+    expect(response.status).toBe(200);
+    const { code } = await response.json<{ code: string }>();
+    expect(await env.SYNC_KV.get(code)).toBe('{"version":1,"uids":["event_1@connpass.com"]}');
+  });
+
   it('uidsが存在しない場合は400になる', async () => {
     const response = await postSync({ version: 1 });
     expect(response.status).toBe(400);
