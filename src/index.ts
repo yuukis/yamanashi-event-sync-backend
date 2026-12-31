@@ -1,17 +1,24 @@
 import { isValidCardPayload, MAX_CARD_BYTES } from './card';
-import { generateUniqueCode, CODE_CHARSET, CODE_LENGTH } from './code';
+import { generateUniqueCode, CODE_PATTERN } from './code';
 import { corsHeaders } from './cors';
 import { isRateLimited } from './rateLimit';
-import { isValidSyncPayload, formatExpiresAt, MAX_PAYLOAD_BYTES, TTL_SECONDS } from './sync';
+import {
+  formatExpiresAt,
+  maxSyncBytes,
+  parseSyncPayload,
+  MAX_SYNC_BYTES,
+  TTL_SECONDS,
+} from './sync';
 import type { Env } from './types';
-
-const CODE_PATTERN = new RegExp(`^[${CODE_CHARSET}]{${CODE_LENGTH}}$`);
 
 interface Relay {
   // 引き継ぎとカードのコードが混ざらないよう、KVのキーの頭に付けて分ける。
   keyPrefix: string;
   maxBytes: number;
-  isValidPayload: (payload: unknown) => boolean;
+  // 中身によって上限が変わるときに、読み取った後で確かめる上限。
+  maxBytesFor?: (payload: unknown) => number;
+  // 確かめた中身のうち、保存するものを返す。受け付けない中身ならnull。
+  parsePayload: (payload: unknown) => object | null;
   readLimiter: (env: Env) => RateLimit;
   issueLimiter: (env: Env) => RateLimit;
 }
@@ -21,8 +28,9 @@ const RELAYS = new Map<string, Relay>([
     'sync',
     {
       keyPrefix: '',
-      maxBytes: MAX_PAYLOAD_BYTES,
-      isValidPayload: isValidSyncPayload,
+      maxBytes: MAX_SYNC_BYTES,
+      maxBytesFor: maxSyncBytes,
+      parsePayload: parseSyncPayload,
       readLimiter: (env) => env.READ_RATE_LIMITER,
       issueLimiter: (env) => env.ISSUE_RATE_LIMITER,
     },
@@ -32,7 +40,7 @@ const RELAYS = new Map<string, Relay>([
     {
       keyPrefix: 'card:',
       maxBytes: MAX_CARD_BYTES,
-      isValidPayload: isValidCardPayload,
+      parsePayload: (payload) => (isValidCardPayload(payload) ? payload : null),
       readLimiter: (env) => env.CARD_READ_RATE_LIMITER,
       issueLimiter: (env) => env.CARD_ISSUE_RATE_LIMITER,
     },
@@ -60,6 +68,11 @@ async function handleIssue(request: Request, relay: Relay, env: Env): Promise<Re
     return jsonResponse(request, { error: 'Payload too large' }, 413, env);
   }
 
+  // 不正な中身を何度も送ってCPUを使わせられないよう、中身を読む前に数える。
+  if (await isRateLimited(request, relay.issueLimiter(env))) {
+    return jsonResponse(request, { error: 'Too Many Requests' }, 429, env);
+  }
+
   const bodyBuffer = await request.arrayBuffer();
   if (bodyBuffer.byteLength > relay.maxBytes) {
     return jsonResponse(request, { error: 'Payload too large' }, 413, env);
@@ -73,17 +86,18 @@ async function handleIssue(request: Request, relay: Relay, env: Env): Promise<Re
     return jsonResponse(request, { error: 'Invalid JSON' }, 400, env);
   }
 
-  if (!relay.isValidPayload(payload)) {
-    return jsonResponse(request, { error: 'Invalid payload' }, 400, env);
+  if (relay.maxBytesFor && bodyBuffer.byteLength > relay.maxBytesFor(payload)) {
+    return jsonResponse(request, { error: 'Payload too large' }, 413, env);
   }
 
-  if (await isRateLimited(request, relay.issueLimiter(env))) {
-    return jsonResponse(request, { error: 'Too Many Requests' }, 429, env);
+  const stored = relay.parsePayload(payload);
+  if (stored === null) {
+    return jsonResponse(request, { error: 'Invalid payload' }, 400, env);
   }
 
   const code = await generateUniqueCode(env.SYNC_KV, relay.keyPrefix);
   // 同じ項目が重なったJSONなど、確かめていない中身を残さないよう、読み取った結果のほうを保存する。
-  await env.SYNC_KV.put(relay.keyPrefix + code, JSON.stringify(payload), { expirationTtl: TTL_SECONDS });
+  await env.SYNC_KV.put(relay.keyPrefix + code, JSON.stringify(stored), { expirationTtl: TTL_SECONDS });
 
   const expiresAt = formatExpiresAt(Date.now() + TTL_SECONDS * 1000);
 

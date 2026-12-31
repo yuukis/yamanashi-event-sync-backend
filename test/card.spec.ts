@@ -197,6 +197,7 @@ describe('isValidCardPayload', () => {
     ['20文字のなまえ', { ...MINIMAL, name: 'あ'.repeat(20) }],
     ['20文字の絵文字のなまえ', { ...MINIMAL, name: '🍇'.repeat(20) }],
     ['200文字のURL', { ...MINIMAL, profile_url: url(200) }],
+    ['大文字で始まるURL', { ...MINIMAL, profile_url: 'Https://github.com/yamanashi' }],
     ['末尾に/のないURL', { ...MINIMAL, profile_url: 'https://github.com' }],
     ['パスに@が入るURL', { ...MINIMAL, profile_url: 'https://example.com/@name' }],
     ['日本語の入ったURL', { ...MINIMAL, profile_url: 'https://example.com/やまなし?q=ぶどう#頁' }],
@@ -216,6 +217,8 @@ describe('isValidCardPayload', () => {
     ['知らない項目', { ...MINIMAL, memo: 'x' }],
     ['__proto__という項目', JSON.parse('{"version":1,"groups":[],"events":[],"__proto__":{}}')],
     ['21文字のなまえ', { ...MINIMAL, name: 'あ'.repeat(21) }],
+    ['21文字の絵文字のなまえ', { ...MINIMAL, name: '🍇'.repeat(21) }],
+    ['41文字のなまえ', { ...MINIMAL, name: 'a'.repeat(41) }],
     ['文字列でないなまえ', { ...MINIMAL, name: 1 }],
     ['nullのなまえ', { ...MINIMAL, name: null }],
     ['改行の入ったなまえ', { ...MINIMAL, name: 'a\nb' }],
@@ -281,6 +284,13 @@ describe('isValidCardPayload', () => {
     // RIFFの頭(12バイト)とVP8X(18バイト)だけを小さい画像から取り、中身を大きい画像に差し替える。
     const forged = outer.slice(0, 30) + inner.slice(12);
     expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', forged) })).toBe(false);
+  });
+
+  it('画像の本体より前の区切りは15個まで受け付け、大量に詰めたWebPは拒否する', () => {
+    const padded = (count: number) => WEBP.slice(0, 12) + 'JUNK\x00\x00\x00\x00'.repeat(count) + WEBP.slice(12);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', padded(15)) })).toBe(true);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', padded(16)) })).toBe(false);
+    expect(isValidCardPayload({ ...MINIMAL, avatar: avatar('webp', padded(1500)) })).toBe(false);
   });
 
   it.each([

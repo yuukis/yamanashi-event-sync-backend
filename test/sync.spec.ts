@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 const ORIGIN = 'http://localhost';
 
+// 発行の回数制限に当たらないよう、送るたびに別の相手にする。
+let clientCount = 0;
 function postSync(body: unknown, init?: RequestInit) {
   return SELF.fetch(`${ORIGIN}/sync`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': `192.0.2.${++clientCount}` },
     body: JSON.stringify(body),
     ...init,
   });
@@ -69,6 +71,13 @@ describe('POST /sync', () => {
     expect(response.status).toBe(400);
   });
 
+  it('version 1の知らない項目は、断らずに落として保存する', async () => {
+    const response = await postSync({ version: 1, uids: ['event_1@connpass.com'], memo: 'x' });
+    expect(response.status).toBe(200);
+    const { code } = await response.json<{ code: string }>();
+    expect(await env.SYNC_KV.get(code)).toBe('{"version":1,"uids":["event_1@connpass.com"]}');
+  });
+
   it('uidsが存在しない場合は400になる', async () => {
     const response = await postSync({ version: 1 });
     expect(response.status).toBe(400);
@@ -79,8 +88,8 @@ describe('POST /sync', () => {
     expect(response.status).toBe(400);
   });
 
-  it('versionが1以外の場合は400になる', async () => {
-    const response = await postSync({ version: 2, uids: ['event_1@connpass.com'] });
+  it('versionが1でも2でもない場合は400になる', async () => {
+    const response = await postSync({ version: 3, uids: ['event_1@connpass.com'] });
     expect(response.status).toBe(400);
   });
 
