@@ -1,16 +1,16 @@
 import { isValidCardPayload, MAX_CARD_BYTES } from './card';
-import { generateUniqueCode, CODE_CHARSET, CODE_LENGTH } from './code';
+import { generateUniqueCode, CODE_PATTERN } from './code';
 import { corsHeaders } from './cors';
 import { isRateLimited } from './rateLimit';
-import { isValidSyncPayload, formatExpiresAt, MAX_PAYLOAD_BYTES, TTL_SECONDS } from './sync';
+import { isValidSyncPayload, formatExpiresAt, maxSyncBytes, MAX_SYNC_BYTES, TTL_SECONDS } from './sync';
 import type { Env } from './types';
-
-const CODE_PATTERN = new RegExp(`^[${CODE_CHARSET}]{${CODE_LENGTH}}$`);
 
 interface Relay {
   // 引き継ぎとカードのコードが混ざらないよう、KVのキーの頭に付けて分ける。
   keyPrefix: string;
   maxBytes: number;
+  // 中身によって上限が変わるときに、読み取った後で確かめる上限。
+  maxBytesFor?: (payload: unknown) => number;
   isValidPayload: (payload: unknown) => boolean;
   readLimiter: (env: Env) => RateLimit;
   issueLimiter: (env: Env) => RateLimit;
@@ -21,7 +21,8 @@ const RELAYS = new Map<string, Relay>([
     'sync',
     {
       keyPrefix: '',
-      maxBytes: MAX_PAYLOAD_BYTES,
+      maxBytes: MAX_SYNC_BYTES,
+      maxBytesFor: maxSyncBytes,
       isValidPayload: isValidSyncPayload,
       readLimiter: (env) => env.READ_RATE_LIMITER,
       issueLimiter: (env) => env.ISSUE_RATE_LIMITER,
@@ -71,6 +72,10 @@ async function handleIssue(request: Request, relay: Relay, env: Env): Promise<Re
     payload = JSON.parse(rawBody);
   } catch {
     return jsonResponse(request, { error: 'Invalid JSON' }, 400, env);
+  }
+
+  if (relay.maxBytesFor && bodyBuffer.byteLength > relay.maxBytesFor(payload)) {
+    return jsonResponse(request, { error: 'Payload too large' }, 413, env);
   }
 
   if (!relay.isValidPayload(payload)) {

@@ -3,6 +3,7 @@ import type { Env } from './types';
 // 紛らわしい文字 (0, O, 1, I, L) を除いた文字セット
 export const CODE_CHARSET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const CODE_LENGTH = 6;
+export const CODE_PATTERN = new RegExp(`^[${CODE_CHARSET}]{${CODE_LENGTH}}$`);
 const MAX_GENERATION_ATTEMPTS = 10;
 
 export function generateCode(): string {

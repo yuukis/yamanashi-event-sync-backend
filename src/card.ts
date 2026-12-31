@@ -1,5 +1,5 @@
 import { isValidAvatar } from './avatar';
-import type { CardPayload } from './types';
+import type { CardFields, CardPayload } from './types';
 
 export const MAX_CARD_BYTES = 20 * 1024;
 
@@ -8,22 +8,23 @@ const MAX_PROFILE_URL_LENGTH = 200;
 const MAX_LIST_ITEMS = 5;
 const MAX_ID_LENGTH = 200;
 
-const ALLOWED_KEYS = new Set(['version', 'name', 'profile_url', 'avatar', 'groups', 'events', 'place']);
+export const CARD_FIELD_KEYS = ['name', 'profile_url', 'avatar', 'groups', 'events'];
+const ALLOWED_KEYS = new Set(['version', 'place', ...CARD_FIELD_KEYS]);
 
 // 制御文字・改行のほか、表示の並びを入れ替えて別の文字列に見せられる双方向制御文字も拒否する。
 const UNSAFE_CHARS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
 
-function isSafeText(value: unknown, maxLength: number): value is string {
+export function isSafeText(value: unknown, maxLength: number): value is string {
   // 絵文字などのサロゲートペアも1文字と数えるため、lengthではなくコードポイントで数える。
   return typeof value === 'string' && [...value].length <= maxLength && !UNSAFE_CHARS.test(value);
 }
 
-function isId(value: unknown): value is string {
+export function isId(value: unknown): value is string {
   return isSafeText(value, MAX_ID_LENGTH) && value !== '';
 }
 
-function isIdList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length <= MAX_LIST_ITEMS && value.every(isId);
+export function isIdList(value: unknown, maxItems: number): value is string[] {
+  return Array.isArray(value) && value.length <= maxItems && value.every(isId);
 }
 
 function isProfileUrl(value: unknown): value is string {
@@ -37,21 +38,26 @@ function isProfileUrl(value: unknown): value is string {
   return username === '' && password === '';
 }
 
-export function isValidCardPayload(payload: unknown): payload is CardPayload {
-  if (typeof payload !== 'object' || payload === null) {
-    return false;
-  }
+export function isRecordWithKeys(value: unknown, allowedKeys: Set<string>): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && Object.keys(value).every((key) => allowedKeys.has(key));
+}
 
-  const candidate = payload as Record<string, unknown>;
-
+// POST /card と、POST /sync で引き継ぐ名刺に共通の項目を確かめる。
+export function hasValidCardFields(candidate: Record<string, unknown>): candidate is Record<string, unknown> & CardFields {
   return (
-    Object.keys(candidate).every((key) => ALLOWED_KEYS.has(key)) &&
-    candidate.version === 1 &&
     (candidate.name === undefined || isSafeText(candidate.name, MAX_NAME_LENGTH)) &&
     (candidate.profile_url === undefined || isProfileUrl(candidate.profile_url)) &&
     (candidate.avatar === undefined || isValidAvatar(candidate.avatar)) &&
-    isIdList(candidate.groups) &&
-    isIdList(candidate.events) &&
-    (candidate.place === undefined || isId(candidate.place))
+    isIdList(candidate.groups, MAX_LIST_ITEMS) &&
+    isIdList(candidate.events, MAX_LIST_ITEMS)
+  );
+}
+
+export function isValidCardPayload(payload: unknown): payload is CardPayload {
+  return (
+    isRecordWithKeys(payload, ALLOWED_KEYS) &&
+    payload.version === 1 &&
+    hasValidCardFields(payload) &&
+    (payload.place === undefined || isId(payload.place))
   );
 }

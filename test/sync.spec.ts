@@ -79,8 +79,8 @@ describe('POST /sync', () => {
     expect(response.status).toBe(400);
   });
 
-  it('versionが1以外の場合は400になる', async () => {
-    const response = await postSync({ version: 2, uids: ['event_1@connpass.com'] });
+  it('versionが1でも2でもない場合は400になる', async () => {
+    const response = await postSync({ version: 3, uids: ['event_1@connpass.com'] });
     expect(response.status).toBe(400);
   });
 

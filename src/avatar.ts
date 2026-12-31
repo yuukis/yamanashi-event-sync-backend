@@ -85,7 +85,13 @@ export function isValidAvatar(value: unknown): value is string {
   }
 
   try {
-    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    // 引き継ぎでは合計1MBほどの画像を1回で確かめる。Uint8Array.from に関数を渡す書き方は
+    // 数十倍遅く、WorkersのCPU時間の上限(無料枠は10ms)を超えるため、ループで写す。
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
     const view = new DataView(bytes.buffer);
     return type === 'webp' ? isAllowedWebp(view) : isAllowedJpeg(view);
   } catch {

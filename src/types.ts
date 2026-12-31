@@ -10,17 +10,41 @@ export interface Env {
   EXTRA_ALLOWED_ORIGIN?: string;
 }
 
-export interface SyncPayload {
-  version: 1;
-  uids: string[];
-}
-
-export interface CardPayload {
-  version: 1;
+export interface CardFields {
   name?: string;
   profile_url?: string;
   avatar?: string;
   groups: string[];
   events: string[];
+}
+
+export interface CardPayload extends CardFields {
+  version: 1;
   place?: string;
 }
+
+export interface SyncPayloadV1 {
+  version: 1;
+  uids: string[];
+}
+
+export interface SyncOwnCard extends CardFields {
+  seen_marked_uids: string[];
+}
+
+export interface SyncReceivedCard extends CardFields {
+  code: string;
+  issued_on: string;
+  received_at: string;
+  place?: string;
+  place_title?: string;
+}
+
+export interface SyncPayloadV2 {
+  version: 2;
+  uids: string[];
+  card?: SyncOwnCard;
+  received_cards?: SyncReceivedCard[];
+}
+
+export type SyncPayload = SyncPayloadV1 | SyncPayloadV2;
