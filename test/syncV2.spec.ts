@@ -1,6 +1,6 @@
 import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { isValidSyncPayload } from '../src/sync';
+import { parseSyncPayload } from '../src/sync';
 import { IMAGES } from './avatarImages';
 
 const ORIGIN = 'http://localhost';
@@ -96,7 +96,7 @@ describe('POST /sync の version 2', () => {
   });
 });
 
-describe('isValidSyncPayload', () => {
+describe('parseSyncPayload', () => {
   const id = (length: number) => 'a'.repeat(length);
   const own = (patch: object) => ({ version: 2, uids: [], card: { ...MIN_OWN, ...patch } });
   const received = (patch: object) => ({ version: 2, uids: [], received_cards: [{ ...MIN_RECEIVED, ...patch }] });
@@ -114,16 +114,16 @@ describe('isValidSyncPayload', () => {
     ['うるう日', received({ issued_on: '20280229' })],
     ['時差の付いた日時', received({ received_at: '2026-12-31T12:00:00+09:00' })],
     ['200文字の会の名前', received({ place_title: '🍇'.repeat(200) })],
-    ['version 1の、version 2では断るuid', { version: 1, uids: ['', id(201), 'a\nb'] }],
-    ['version 1の、知らない項目', { version: 1, uids: ['a'], memo: 'x' }],
+    ['version 1', { version: 1, uids: ['a', 'b'] }],
   ])('受け付ける: %s', (_label, payload) => {
-    expect(isValidSyncPayload(payload)).toBe(true);
+    expect(parseSyncPayload(payload)).toEqual(payload);
   });
 
   it.each<[string, unknown]>([
     ['null', null],
     ['配列', []],
     ['versionが文字列', { version: '2', uids: ['a'] }],
+    ['version 1の、形の正しいuidが1件も無い', { version: 1, uids: ['', id(201), 'a\nb'] }],
     ['送るものが無い', { version: 2, uids: [] }],
     ['もらった名刺も0件で、送るものが無い', { version: 2, uids: [], received_cards: [] }],
     ['名刺だけでuidsが無い', { version: 2, card: MIN_OWN }],
@@ -163,15 +163,20 @@ describe('isValidSyncPayload', () => {
     ['改行の入った会の名前', received({ place_title: 'a\nb' })],
     ['nullの会の名前', received({ place_title: null })],
   ])('受け付けない: %s', (_label, payload) => {
-    expect(isValidSyncPayload(payload)).toBe(false);
+    expect(parseSyncPayload(payload)).toBeNull();
+  });
+
+  it('version 1の、知らない項目と形の正しくないuidは、断らずに落とす', () => {
+    const payload = { version: 1, uids: ['a', '', id(201), 'a\nb', 'b'], memo: 'x' };
+    expect(parseSyncPayload(payload)).toEqual({ version: 1, uids: ['a', 'b'] });
   });
 
   it.each(['groups', 'events', 'seen_marked_uids'])('自分の名刺に%sが無いと受け付けない', (key) => {
-    expect(isValidSyncPayload({ version: 2, uids: ['a'], card: without(MIN_OWN, key) })).toBe(false);
+    expect(parseSyncPayload({ version: 2, uids: ['a'], card: without(MIN_OWN, key) })).toBeNull();
   });
 
   it.each(['code', 'issued_on', 'received_at', 'groups', 'events'])('もらった名刺に%sが無いと受け付けない', (key) => {
-    expect(isValidSyncPayload({ version: 2, uids: ['a'], received_cards: [without(MIN_RECEIVED, key)] })).toBe(false);
+    expect(parseSyncPayload({ version: 2, uids: ['a'], received_cards: [without(MIN_RECEIVED, key)] })).toBeNull();
   });
 
   // 細かい決まりは isValidCardPayload のテストで確かめているため、ここでは同じ確かめを通ることだけを見る。
@@ -182,7 +187,7 @@ describe('isValidSyncPayload', () => {
     ['6件のgroups', { groups: Array(6).fill('g') }],
     ['6件のevents', { events: Array(6).fill('e') }],
   ])('自分の名刺・もらった名刺とも、POST /cardと同じ決まりで受け付けない: %s', (_label, patch) => {
-    expect(isValidSyncPayload(own(patch))).toBe(false);
-    expect(isValidSyncPayload(received(patch))).toBe(false);
+    expect(parseSyncPayload(own(patch))).toBeNull();
+    expect(parseSyncPayload(received(patch))).toBeNull();
   });
 });

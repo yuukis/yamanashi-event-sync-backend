@@ -21,7 +21,7 @@ The request body is JSON in one of two versions.
 ```
 
 - `uids` must be a non-empty array of strings
-- Unknown fields are accepted but not stored
+- Unknown fields, and `uids` that are empty, over 200 characters or contain control or bidirectional control characters, are accepted but not stored. If no `uids` are left, the request is rejected
 
 #### Version 2 (2MB limit)
 

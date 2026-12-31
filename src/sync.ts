@@ -101,13 +101,19 @@ function isValidV2(payload: unknown): payload is SyncPayloadV2 {
   );
 }
 
-export function isValidSyncPayload(payload: unknown): payload is SyncPayload {
-  return isValidV1(payload) || isValidV2(payload);
-}
+// 確かめた中身のうち、保存するものを返す。保存するものが無ければnull。
+export function parseSyncPayload(payload: unknown): SyncPayload | null {
+  if (isValidV2(payload)) {
+    return payload;
+  }
+  if (!isValidV1(payload)) {
+    return null;
+  }
 
-// version 1は、古いフロントエンドのために知らない項目があっても断らず、保存するときに落とす。
-export function toStoredSyncPayload(payload: SyncPayload): SyncPayload {
-  return payload.version === 1 ? { version: 1, uids: payload.uids } : payload;
+  // version 1は、古いフロントエンドのために、知らない項目や形の正しくないuidがあっても断らずに落とす。
+  // 形の正しくないuidを返すと、取り込んだ端末がversion 2で送るときに全体を断られてしまう。
+  const uids = payload.uids.filter(isId);
+  return uids.length > 0 ? { version: 1, uids } : null;
 }
 
 export function formatExpiresAt(expiresAtMs: number): string {

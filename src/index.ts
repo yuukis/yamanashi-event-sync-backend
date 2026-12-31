@@ -3,10 +3,9 @@ import { generateUniqueCode, CODE_PATTERN } from './code';
 import { corsHeaders } from './cors';
 import { isRateLimited } from './rateLimit';
 import {
-  isValidSyncPayload,
   formatExpiresAt,
   maxSyncBytes,
-  toStoredSyncPayload,
+  parseSyncPayload,
   MAX_SYNC_BYTES,
   TTL_SECONDS,
 } from './sync';
@@ -31,7 +30,7 @@ const RELAYS = new Map<string, Relay>([
       keyPrefix: '',
       maxBytes: MAX_SYNC_BYTES,
       maxBytesFor: maxSyncBytes,
-      parsePayload: (payload) => (isValidSyncPayload(payload) ? toStoredSyncPayload(payload) : null),
+      parsePayload: parseSyncPayload,
       readLimiter: (env) => env.READ_RATE_LIMITER,
       issueLimiter: (env) => env.ISSUE_RATE_LIMITER,
     },
