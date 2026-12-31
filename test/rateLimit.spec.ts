@@ -86,10 +86,26 @@ describe('発行の回数制限', () => {
     expect(readLimiter.limit).not.toHaveBeenCalled();
   });
 
-  it('中身が不正な発行は数えずに400を返す', async () => {
-    const { testEnv, issueLimiter } = setup({ issue: false });
+  it('中身が不正な発行も数える', async () => {
+    const { testEnv, issueLimiter } = setup();
     const response = await worker.fetch(issueRequest({ version: 1, uids: [] }), testEnv);
     expect(response.status).toBe(400);
+    expect(issueLimiter.limit).toHaveBeenCalledOnce();
+  });
+
+  it('制限を超えた相手の中身は読まない', async () => {
+    const { testEnv } = setup({ issue: false });
+    const request = issueRequest();
+    await expectTooManyRequests(await worker.fetch(request, testEnv));
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it('Content-Lengthで大きすぎると分かる発行は、数えずに413を返す', async () => {
+    const { testEnv, issueLimiter } = setup();
+    const request = issueRequest();
+    request.headers.set('Content-Length', String(2 * 1024 * 1024 + 1));
+    const response = await worker.fetch(request, testEnv);
+    expect(response.status).toBe(413);
     expect(issueLimiter.limit).not.toHaveBeenCalled();
   });
 });

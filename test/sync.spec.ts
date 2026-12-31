@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 
 const ORIGIN = 'http://localhost';
 
+// 発行の回数制限に当たらないよう、送るたびに別の相手にする。
+let clientCount = 0;
 function postSync(body: unknown, init?: RequestInit) {
   return SELF.fetch(`${ORIGIN}/sync`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': `192.0.2.${++clientCount}` },
     body: JSON.stringify(body),
     ...init,
   });

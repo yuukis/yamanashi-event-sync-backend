@@ -61,6 +61,11 @@ async function handleIssue(request: Request, relay: Relay, env: Env): Promise<Re
     return jsonResponse(request, { error: 'Payload too large' }, 413, env);
   }
 
+  // 不正な中身を何度も送ってCPUを使わせられないよう、中身を読む前に数える。
+  if (await isRateLimited(request, relay.issueLimiter(env))) {
+    return jsonResponse(request, { error: 'Too Many Requests' }, 429, env);
+  }
+
   const bodyBuffer = await request.arrayBuffer();
   if (bodyBuffer.byteLength > relay.maxBytes) {
     return jsonResponse(request, { error: 'Payload too large' }, 413, env);
@@ -80,10 +85,6 @@ async function handleIssue(request: Request, relay: Relay, env: Env): Promise<Re
 
   if (!relay.isValidPayload(payload)) {
     return jsonResponse(request, { error: 'Invalid payload' }, 400, env);
-  }
-
-  if (await isRateLimited(request, relay.issueLimiter(env))) {
-    return jsonResponse(request, { error: 'Too Many Requests' }, 429, env);
   }
 
   const code = await generateUniqueCode(env.SYNC_KV, relay.keyPrefix);

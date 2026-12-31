@@ -56,7 +56,7 @@ Also carries self-introduction cards: the user's own card and the cards received
 | Field            | Required | Rules                                                      |
 | ---------------- | -------- | ---------------------------------------------------------- |
 | `version`        | yes      | Must be `2`                                                |
-| `uids`           | yes      | Array of event UIDs (may be empty), 1–200 characters each  |
+| `uids`           | yes      | Array of up to 5,000 event UIDs (may be empty), 1–200 characters each |
 | `card`           | no       | The user's own card (see below)                            |
 | `received_cards` | no       | Array of up to 200 received cards (see below)              |
 
@@ -125,7 +125,7 @@ Request body (JSON, 20KB limit):
 | ------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
 | `version`     | yes      | Must be `1`                                                                                                |
 | `name`        | no       | Up to 20 characters                                                                                        |
-| `profile_url` | no       | A valid URL starting with `https://`, up to 200 characters. No username, password, whitespace or backslash |
+| `profile_url` | no       | A valid URL starting with `https://` (case-insensitive), up to 200 characters. No username, password, whitespace or backslash |
 | `avatar`      | no       | A base64 `data:` URL of a WebP or JPEG image, up to 16,384 characters (see below)                          |
 | `groups`      | yes      | Array of up to 5 group keys (may be empty), 1–200 characters each                                          |
 | `events`      | yes      | Array of up to 5 event UIDs (may be empty), 1–200 characters each                                          |
@@ -154,7 +154,7 @@ Retrieves the card associated with a code. It behaves the same as `GET /sync/:co
 | Endpoint          | Limit per client       | What is counted                                                    |
 | ----------------- | ---------------------- | ------------------------------------------------------------------ |
 | `GET /sync/:code` | 60 requests per minute | Every read of a well-formed code, whether or not the code is found |
-| `POST /sync`      | 10 requests per minute | Every request with a valid body                                    |
+| `POST /sync`      | 10 requests per minute | Every request, valid or not, unless its `Content-Length` is over the limit |
 | `GET /card/:code` | 60 requests per minute | Same as `GET /sync/:code`                                          |
 | `POST /card`      | 20 requests per minute | Same as `POST /sync`                                               |
 

@@ -15,8 +15,14 @@ const ALLOWED_KEYS = new Set(['version', 'place', ...CARD_FIELD_KEYS]);
 const UNSAFE_CHARS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u;
 
 export function isSafeText(value: unknown, maxLength: number): value is string {
-  // 絵文字などのサロゲートペアも1文字と数えるため、lengthではなくコードポイントで数える。
-  return typeof value === 'string' && [...value].length <= maxLength && !UNSAFE_CHARS.test(value);
+  // 1文字(コードポイント)はlengthで1か2になるため、2倍を超えるものは数えるまでもなく長すぎる。
+  if (typeof value !== 'string' || value.length > maxLength * 2) {
+    return false;
+  }
+
+  // 絵文字などのサロゲートペアも1文字と数えるため、コードポイントで数える。
+  // 引き継ぎでは数千件を確かめるので、lengthで収まると分かるものは配列に広げない。
+  return (value.length <= maxLength || [...value].length <= maxLength) && !UNSAFE_CHARS.test(value);
 }
 
 export function isId(value: unknown): value is string {
@@ -29,7 +35,7 @@ export function isIdList(value: unknown, maxItems: number): value is string[] {
 
 function isProfileUrl(value: unknown): value is string {
   // URLの解析は空白や余分なスラッシュを黙って直すため、見た目と違う場所を指す書き方を先に拒否する。
-  if (!isSafeText(value, MAX_PROFILE_URL_LENGTH) || !/^https:\/\/[^/\\\s][^\\\s]*$/.test(value) || !URL.canParse(value)) {
+  if (!isSafeText(value, MAX_PROFILE_URL_LENGTH) || !/^https:\/\/[^/\\\s][^\\\s]*$/i.test(value) || !URL.canParse(value)) {
     return false;
   }
 

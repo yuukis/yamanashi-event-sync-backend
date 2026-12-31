@@ -6,6 +6,7 @@ const MAX_V1_BYTES = 100 * 1024;
 export const MAX_SYNC_BYTES = 2 * 1024 * 1024;
 export const TTL_SECONDS = 600;
 
+const MAX_UIDS = 5000;
 const MAX_RECEIVED_CARDS = 200;
 const MAX_SEEN_MARKED_UIDS = 2000;
 const MAX_RECEIVED_AT_LENGTH = 40;
@@ -93,8 +94,7 @@ function isValidV2(payload: unknown): payload is SyncPayloadV2 {
 
   const { uids, card, received_cards: receivedCards } = payload;
   return (
-    // 件数の上限は決めず、全体の大きさの上限だけで抑える。
-    isIdList(uids, Infinity) &&
+    isIdList(uids, MAX_UIDS) &&
     (card === undefined || isOwnCard(card)) &&
     (receivedCards === undefined || isReceivedCardList(receivedCards)) &&
     (uids.length > 0 || card !== undefined || (receivedCards !== undefined && receivedCards.length > 0))
